@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none';">
+  <title>Vercel2CF — Offline Vercel to Cloudflare Workers Pre-Flight Auditor</title>
+  <meta name="description" content="Run an offline compatibility audit on vercel.json, next.config, package.json, and .env.example before migrating from Vercel to Cloudflare Workers. Generates starter wrangler.jsonc, _headers, and cost estimates.">
+  <link rel="canonical" href="https://tlf2232003-lgtm.github.io/vercel2cf/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Vercel2CF — Offline Vercel to Cloudflare Workers Pre-Flight Auditor">
+  <meta property="og:description" content="Catch edge runtime, sharp/canvas, /_vercel/* 404s, and caching traps offline before running Cloudflare's official migration tools. 100% local, zero uploads.">
+  <meta property="og:url" content="https://tlf2232003-lgtm.github.io/vercel2cf/">
+  <meta property="og:image" content="https://tlf2232003-lgtm.github.io/vercel2cf/og-image.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero">
+      <div class="badges">
+        <span class="badge orange">100% Browser-Local · Zero Uploads</span>
+        <span class="badge sky">Strict CSP: connect-src 'none'</span>
+        <span class="badge green">Env Key Names Only · Auto-Masks Secrets</span>
+      </div>
+      <h1>Vercel2CF: Offline Vercel to Cloudflare Workers Pre-Flight Auditor</h1>
+      <p class="subtitle">
+        Static compatibility pre-check, starter <code>wrangler.jsonc</code> / <code>_headers</code> / <code>_redirects</code> generator, and editable rough cost estimator — built to run locally before you execute official Cloudflare migration tools.
+      </p>
+      <div class="official-bar">
+        <strong>Official Free Migration Tools Come First:</strong> Cloudflare already publishes a free
+        <a href="https://developers.cloudflare.com/workers/static-assets/migration-guides/vercel-to-workers/" target="_blank" rel="noopener noreferrer">Vercel to Workers Migration Guide</a>
+        (with framework tables &amp; coding-agent prompts for Astro, Next.js/vinext, Nuxt, React Router, SvelteKit, TanStack Start, and Static/SPA), and
+        <a href="https://opennext.js.org/cloudflare/get-started" target="_blank" rel="noopener noreferrer">OpenNext Cloudflare</a>
+        provides <code>npx @opennextjs/cloudflare migrate</code> to scaffold <code>wrangler.jsonc</code> and <code>open-next.config.ts</code>.
+        Vercel2CF is an offline pre-flight check to catch static incompatibilities and forgotten checklist items before cutover.
+      </div>
+    </header>
+
+    <div class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="audit" type="button">1. Static Compatibility Audit</button>
+      <button class="tab-btn" data-tab="starter" type="button">2. Starter Configs &amp; Checklist</button>
+      <button class="tab-btn" data-tab="cost" type="button">3. Rough Cost Estimator</button>
+    </div>
+
+    <section id="panel-audit" class="panel active">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+          <h2 style="margin:0;">Load Configs Locally (<code>vercel.json</code>, <code>package.json</code>, <code>next.config.*</code>, <code>.env.example</code>)</h2>
+          <span id="pro-status" class="badge orange">Free Mode</span>
+        </div>
+        <div id="dropzone" class="dropzone">
+          <p style="margin:0 0 8px;font-size:14px;">Drag &amp; drop config files here, or pick files from disk (never uploaded)</p>
+          <input id="file-input" type="file" multiple accept=".json,.jsonc,.js,.mjs,.cjs,.ts,.tsx,.txt,.env,.example">
+          <div id="file-pills" class="pill-list" style="justify-content:center;"></div>
+        </div>
+        <div class="grid-2">
+          <div>
+            <label class="field" for="paste-name">Filename (for pasted snippet)</label>
+            <input id="paste-name" type="text" value="vercel.json" placeholder="e.g. vercel.json, package.json, route.ts, .env.example">
+          </div>
+          <div style="display:flex;align-items:flex-end;">
+            <div class="btn-row" style="margin:0;">
+              <button id="btn-sample" class="btn sky" type="button">Load Synthetic Config Sample</button>
+              <button id="btn-sample-code" class="btn sky" type="button">Load Edge Route Sample</button>
+              <button id="btn-run" class="btn primary" type="button">Run Offline Audit</button>
+              <button id="btn-clear" class="btn" type="button">Clear</button>
+            </div>
+          </div>
+        </div>
+        <div style="margin-top:10px;">
+          <label class="field" for="paste-content">Or paste config / route snippet (never paste real secrets — `.env.example` key names only)</label>
+          <textarea id="paste-content" placeholder='Paste vercel.json, package.json, next.config.mjs, route.ts, or .env.example here...'></textarea>
+        </div>
+        <p id="batch-notice" class="note" style="display:none;color:#fcd34d;margin-top:8px;">
+          Free mode audits 1 file at a time (scanned the first file). Unlock Pro (<code>V2CF-PRO-XXXX</code>) below for multi-file batch scanning &amp; full Markdown/JSON runbook export.
+        </p>
+      </div>
+
+      <div class="card">
+        <h2>Audit Findings</h2>
+        <div class="grid-4" style="margin-bottom:14px;">
+          <div class="stat"><div class="k">Detected Framework</div><div id="stat-framework" class="v" style="font-size:17px;">—</div></div>
+          <div class="stat bad"><div class="k">Blockers</div><div id="stat-blockers" class="v">0</div></div>
+          <div class="stat warn"><div class="k">Warnings</div><div id="stat-warnings" class="v">0</div></div>
+          <div class="stat ok"><div class="k">Env Key Names</div><div id="stat-envkeys" class="v">0</div></div>
+        </div>
+        <div id="audit-summary">
+          <p class="note">Click <strong>Load Synthetic Config Sample</strong> or paste a file above to inspect static compatibility issues locally.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="panel-starter" class="panel">
+      <div class="card">
+        <h2>Starter Config Templates (Review Before Production)</h2>
+        <p class="note">Generated purely from static inspection. For Next.js apps, compare against the official output of <code>npx @opennextjs/cloudflare migrate</code>.</p>
+        <div class="grid-2" style="margin-top:12px;">
+          <div>
+            <h3><code>wrangler.jsonc</code></h3>
+            <pre id="out-wrangler" class="codebox">Run an audit first to generate starter wrangler.jsonc.</pre>
+          </div>
+          <div>
+            <h3><code>_headers</code> (Overrides <code>max-age=0, must-revalidate</code>)</h3>
+            <pre id="out-headers" class="codebox">Run an audit first to generate starter _headers.</pre>
+            <h3 style="margin-top:14px;"><code>_redirects</code></h3>
+            <pre id="out-redirects" class="codebox">Run an audit first to generate starter _redirects.</pre>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Detected Environment Key Names (Values Never Stored)</h2>
+        <div id="out-envkeys" class="pill-list"><span class="note">No <code>.env.example</code> keys loaded yet.</span></div>
+      </div>
+      <div class="card">
+        <h2>Pre-Cutover Migration Checklist</h2>
+        <div id="out-checklist"><p class="note">Run an audit to populate the checklist.</p></div>
+      </div>
+    </section>
+
+    <section id="panel-cost" class="panel">
+      <div class="card">
+        <h2>Editable Rough Monthly Cost Comparison (Reference Estimate Only)</h2>
+        <p class="note">
+          Enter your own monthly metrics. Results are rough reference estimates only — they do not include KV/R2/D1 storage, image optimization add-ons, CPU duration overages, or enterprise pricing.
+          Note: SSR apps usually require <strong>Workers Paid ($5/mo base)</strong> because Workers Free caps CPU at 10ms/request; enabling <strong>Workers Cache</strong> makes static asset requests count toward billable requests.
+        </p>
+        <div class="grid-3" style="margin:14px 0;">
+          <div>
+            <label class="field" for="est-req">Total Monthly Requests (Millions)</label>
+            <input id="est-req" type="number" min="0" step="0.5" value="15">
+          </div>
+          <div>
+            <label class="field" for="est-bw">Monthly Bandwidth / Egress (GB)</label>
+            <input id="est-bw" type="number" min="0" step="50" value="1500">
+          </div>
+          <div>
+            <label class="field" for="est-ssr">SSR / Dynamic Request Share (%)</label>
+            <input id="est-ssr" type="number" min="0" max="100" step="5" value="25">
+          </div>
+          <div>
+            <label class="field" for="est-seats">Vercel Pro Team Seats ($20/seat)</label>
+            <input id="est-seats" type="number" min="1" step="1" value="2">
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;padding-top:18px;">
+            <input id="est-cache" type="checkbox" style="width:auto;">
+            <label for="est-cache" style="font-size:13px;cursor:pointer;">Workers Cache enabled (bills static asset requests)</label>
+          </div>
+        </div>
+        <div class="grid-3">
+          <div class="stat"><div class="k">Vercel Pro (Rough Est.)</div><div id="est-vercel" class="v">—</div></div>
+          <div class="stat ok"><div class="k">Cloudflare Workers Paid (Rough Est.)</div><div id="est-cf" class="v">—</div></div>
+          <div class="stat"><div class="k">Estimated Monthly Difference</div><div id="est-delta" class="v">—</div></div>
+        </div>
+        <p id="est-detail" class="note" style="margin-top:12px;"></p>
+      </div>
+    </section>
+
+    <section class="pro-box">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;">
+        <h2 style="margin:0;">Vercel2CF Pro Offline Pack — <span id="pro-price-note">$15</span> One-Time</h2>
+        <span class="note">No subscriptions · No cloud account · Zero telemetry</span>
+      </div>
+      <p class="note" style="margin:8px 0 12px;">
+        Unlocks multi-file batch scanning (<code>package.json</code> + <code>vercel.json</code> + route files + <code>.env.example</code> together) and downloadable sanitized Markdown &amp; JSON migration runbooks.
+      </p>
+      <div class="grid-2">
+        <div style="display:flex;gap:8px;">
+          <input id="pro-key-input" type="text" placeholder="Enter unlock code (V2CF-PRO-XXXX)">
+          <button id="btn-unlock" class="btn primary" type="button" style="white-space:nowrap;">Unlock Pro</button>
+        </div>
+        <div class="btn-row" style="margin:0;">
+          <button id="btn-export-md" class="btn sky" type="button">Export Markdown Runbook (.md)</button>
+          <button id="btn-export-json" class="btn" type="button">Export Audit JSON (.json)</button>
+        </div>
+      </div>
+      <p id="unlock-msg" class="note" style="margin:8px 0 0;"></p>
+      <p id="export-msg" class="note" style="margin:4px 0 0;"></p>
+    </section>
+
+    <footer>
+      <span>Vercel2CF · Pure static offline auditor (no affiliation with Vercel or Cloudflare).</span>
+      <span>Zero uploads · Zero unverified affiliate links · Raw secrets never displayed.</span>
+    </footer>
+  </div>
+  <script src="assets/config.js"></script>
+  <script src="assets/affiliates.js"></script>
+  <script src="assets/engine.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>
