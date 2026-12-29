@@ -11,7 +11,7 @@
     files: [],
     lastResult: null,
     lastEstimate: null,
-    proUnlocked: false
+    proUnlocked: (typeof window !== "undefined" && !!window.VERCEL2CF_CONFIG && window.VERCEL2CF_CONFIG.offlinePro === true)
   };
 
   var SAMPLE_FILES = [
@@ -64,16 +64,8 @@
       .replace(/"/g, '&quot;');
   }
 
-  function isValidProKey(key) {
-    var k = String(key || '').trim().toUpperCase();
-    return /^V2CF-PRO-[A-Z0-9]{4,}$/.test(k);
-  }
 
   function loadProState() {
-    try {
-      var saved = localStorage.getItem('vercel2cf_pro_key');
-      if (isValidProKey(saved)) state.proUnlocked = true;
-    } catch (e) {}
     updateProUi();
   }
 
@@ -277,22 +269,10 @@
       if (el) el.addEventListener('change', runEstimator);
     });
 
-    $('btn-unlock').addEventListener('click', function () {
-      var val = ($('pro-key-input').value || '').trim().toUpperCase();
-      if (isValidProKey(val)) {
-        state.proUnlocked = true;
-        try { localStorage.setItem('vercel2cf_pro_key', val); } catch (e) {}
-        updateProUi();
-        $('unlock-msg').textContent = 'Pro unlocked locally! Multi-file batch scan and full Markdown/JSON runbook exports are now enabled.';
-        if (state.files.length) runAudit();
-      } else {
-        $('unlock-msg').textContent = 'Enter a valid unlock key matching V2CF-PRO-XXXX.';
-      }
-    });
 
     $('btn-export-md').addEventListener('click', function () {
       if (!state.proUnlocked) {
-        $('export-msg').textContent = 'Unlock Pro (V2CF-PRO-XXXX) to export the complete sanitized Markdown runbook.';
+        $('export-msg').textContent = 'Unlock Pro (offline package) to export the complete sanitized Markdown runbook.';
         return;
       }
       if (!state.lastResult) runAudit();
@@ -304,7 +284,7 @@
 
     $('btn-export-json').addEventListener('click', function () {
       if (!state.proUnlocked) {
-        $('export-msg').textContent = 'Unlock Pro (V2CF-PRO-XXXX) to export the JSON audit report.';
+        $('export-msg').textContent = 'Unlock Pro (offline package) to export the JSON audit report.';
         return;
       }
       if (!state.lastResult) runAudit();
@@ -318,4 +298,35 @@
   }
 
   document.addEventListener('DOMContentLoaded', init);
+})();
+
+;(function () {
+  function renderProPurchase() {
+    var cfg = window.VERCEL2CF_CONFIG || {};
+    var box = document.getElementById("pro-purchase");
+    if (!box) return;
+    var price = cfg.proPriceLabel || ("$" + (cfg.proPriceUsd || cfg.priceUsd));
+    if (!/one[ -]?time/i.test(price)) price += " one-time";
+    document.getElementById("pro-purchase-price").textContent = price;
+    var target = document.getElementById("pro-checkout");
+    target.textContent = "";
+    var url = typeof cfg.checkoutUrl === "string" ? cfg.checkoutUrl.trim() : "";
+    if (url && /^https:\/\//i.test(url)) {
+      var link = document.createElement("a");
+      link.id = "pro-get-link";
+      link.className = "btn";
+      link.href = url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = "Get Pro";
+      target.appendChild(link);
+    } else {
+      target.textContent = "Coming soon on SellApp";
+    }
+    if (cfg.offlinePro === true) {
+      target.textContent = "You are using the Pro offline package.";
+    }
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", renderProPurchase);
+  else renderProPurchase();
 })();
